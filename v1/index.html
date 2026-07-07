@@ -4,7 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Générateur de statics — advertorial</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html-to-image/1.11.11/html-to-image.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <style>
   :root{
@@ -46,10 +45,8 @@
   .card .head .dl{display:flex;gap:6px}
   .card .head button{background:#0d0e11;border:1px solid var(--line);color:var(--dim);border-radius:6px;font-size:11px;padding:4px 8px;cursor:pointer}
   .card .head button:hover{color:var(--txt);border-color:var(--acc)}
-  .pvwrap{overflow:hidden;background:#000;display:flex;justify-content:center}
-  .pv{transform-origin:top left;flex:none}
-  /* Offscreen render stage */
-  #stage{position:fixed;left:-20000px;top:0;overflow:hidden}
+  .pvwrap{overflow:hidden;background:#26282e;position:relative}
+  .pv{transform-origin:top left;position:absolute;top:0;left:0}
 </style>
 </head>
 <body>
@@ -99,8 +96,6 @@
     <div class="grid" id="grid"></div>
   </main>
 </div>
-
-<div id="stage"></div>
 
 <script>
 /* ================= état & helpers ================= */
@@ -495,14 +490,39 @@ grid.addEventListener('click', async e=>{
   } finally { b.textContent = b.dataset.f==='sq'?'PNG 1:1':'PNG 9:16'; }
 });
 
-/* ================= export ================= */
+/* ================= export (SVG foreignObject -> canvas) ================= */
 async function renderPng(L, f){
-  const stage = $('stage');
-  stage.style.width = f.W+'px';
-  stage.style.height = f.H+'px';
-  stage.innerHTML = L.render(getData(), f.W, f.H);
-  await new Promise(r=>setTimeout(r,80));
-  return htmlToImage.toPng(stage, {width:f.W, height:f.H, pixelRatio:1});
+  const html = L.render(getData(), f.W, f.H);
+
+  /* Sérialisation XHTML propre via le DOM (XMLSerializer ajoute le xmlns lui-même) */
+  const host = document.createElement('div');
+  host.style.cssText = `width:${f.W}px;height:${f.H}px;margin:0;overflow:hidden;`;
+  host.innerHTML = html;
+  const xhtml = new XMLSerializer().serializeToString(host);
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${f.W}" height="${f.H}">` +
+              `<foreignObject width="100%" height="100%">${xhtml}</foreignObject></svg>`;
+  const url = URL.createObjectURL(new Blob([svg], {type:'image/svg+xml;charset=utf-8'}));
+
+  try{
+    const img = new Image();
+    img.src = url;
+    await (img.decode ? img.decode() : new Promise((ok,ko)=>{img.onload=ok;img.onerror=ko;}));
+
+    const c = document.createElement('canvas');
+    c.width = f.W; c.height = f.H;
+    const ctx = c.getContext('2d');
+
+    /* Double rendu : certains navigateurs (Safari) rendent le 1er draw à vide */
+    ctx.drawImage(img, 0, 0, f.W, f.H);
+    await new Promise(r=>setTimeout(r, 60));
+    ctx.clearRect(0, 0, f.W, f.H);
+    ctx.drawImage(img, 0, 0, f.W, f.H);
+
+    return c.toDataURL('image/png');
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 function dl(dataUrl, name){
   const a = document.createElement('a');
