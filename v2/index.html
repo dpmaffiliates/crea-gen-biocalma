@@ -1,0 +1,800 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Générateur statics advertorial — 20 layouts</title>
+<!--
+  Générateur de statics "advertorial" (style Health Insider) — fichier autonome.
+  Ouvrable en local, déployable tel quel sur Vercel (le renommer index.html si besoin).
+  Tailwind CDN = UI de l'outil uniquement. Les 20 templates sont 100 % styles inline
+  (obligatoire pour la rasterisation via SVG <foreignObject>).
+-->
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  .lab{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;letter-spacing:.15em;text-transform:uppercase;color:#a1a1aa}
+  .inp{margin-top:.5rem;width:100%;background:#09090b;border:1px solid #3f3f46;border-radius:.5rem;padding:.5rem .65rem;font-size:.8rem;line-height:1.4;color:#e4e4e7;resize:vertical}
+  .inp:focus{outline:2px solid #d90429;outline-offset:0;border-color:#d90429}
+  .colrow{display:flex;align-items:center;gap:.6rem;background:#09090b;border:1px solid #3f3f46;border-radius:.5rem;padding:.45rem .6rem}
+  .colrow input{width:34px;height:34px;border:none;background:none;padding:0;cursor:pointer}
+  .seg{background:#18181b;color:#a1a1aa}
+  .seg-on{background:#d90429;color:#fff}
+  .pv{position:relative;overflow:hidden;width:100%;background:#0c0c0e}
+  #drop.drag{border-color:#d90429}
+</style>
+</head>
+<body class="bg-zinc-950 text-zinc-100">
+<div class="flex min-h-screen">
+
+  <!-- ======================= PANNEAU LATÉRAL ======================= -->
+  <aside class="w-[340px] shrink-0 h-screen sticky top-0 overflow-y-auto border-r border-zinc-800 bg-zinc-900/60 p-5">
+    <div class="mb-6">
+      <div class="font-mono text-[11px] tracking-[0.2em] text-red-500 uppercase">Statics · Advertorial</div>
+      <h1 class="text-lg font-bold mt-1">Générateur 20 layouts</h1>
+      <p class="text-xs text-zinc-400 mt-1 leading-relaxed">1:1 + 9:16 · export PNG / ZIP · tous les champs sont optionnels (fallbacks auto).</p>
+    </div>
+
+    <div class="space-y-6">
+
+      <section>
+        <span class="lab">Image</span>
+        <div id="drop" class="relative mt-2 h-36 rounded-lg border-2 border-dashed border-zinc-700 hover:border-zinc-500 cursor-pointer bg-zinc-950/60 bg-cover bg-center flex items-center justify-center text-center transition-colors">
+          <div id="drop-hint" class="text-xs text-zinc-400 px-4 leading-relaxed">Cliquer, glisser-déposer<br>ou <span class="text-zinc-200 font-semibold">Ctrl+V</span> n’importe où</div>
+          <button type="button" id="btn-rm" class="hidden absolute top-2 right-2 bg-zinc-900/90 border border-zinc-700 text-zinc-200 text-[11px] font-bold px-2 py-1 rounded">Supprimer ✕</button>
+        </div>
+        <input id="file" type="file" accept="image/*" class="hidden">
+      </section>
+
+      <section>
+        <label class="lab" for="in-h">Heading</label>
+        <textarea id="in-h" rows="3" class="inp" placeholder="Nous avons testé 5 compléments bien-être pendant 4 mois. Un seul sort clairement du lot."></textarea>
+      </section>
+
+      <section>
+        <label class="lab" for="in-sb">Sub-heading</label>
+        <textarea id="in-sb" rows="2" class="inp" placeholder="60 femmes. Mêmes conditions. Aucun régime extrême. Les résultats du n°1 nous ont surpris."></textarea>
+      </section>
+
+      <section>
+        <label class="lab" for="in-ct">CTA</label>
+        <input id="in-ct" type="text" class="inp" placeholder="Découvrez lequel est arrivé n°1">
+      </section>
+
+      <section>
+        <label class="lab" for="in-src">Source / domaine</label>
+        <input id="in-src" type="text" class="inp" placeholder="LINFOSANTE.COM">
+      </section>
+
+      <section>
+        <span class="lab">Couleurs</span>
+        <div class="mt-2 grid grid-cols-2 gap-3">
+          <div class="colrow"><input id="col-a" type="color" value="#d90429"><div><div class="text-[11px] text-zinc-400">Accent</div><div id="code-a" class="font-mono text-xs">#d90429</div></div></div>
+          <div class="colrow"><input id="col-b" type="color" value="#ffe600"><div><div class="text-[11px] text-zinc-400">Surlignage</div><div id="code-b" class="font-mono text-xs">#ffe600</div></div></div>
+        </div>
+      </section>
+
+      <section>
+        <span class="lab">Format des previews</span>
+        <div class="mt-2 grid grid-cols-2 rounded-lg overflow-hidden border border-zinc-700 text-sm font-bold">
+          <button type="button" data-f="1:1" class="seg seg-on py-2">1:1</button>
+          <button type="button" data-f="9:16" class="seg py-2">9:16</button>
+        </div>
+        <p class="text-[11px] text-zinc-500 mt-1">L’export ZIP contient toujours les deux formats.</p>
+      </section>
+
+      <section>
+        <button type="button" id="btn-all" class="w-full bg-red-700 hover:bg-red-600 disabled:opacity-50 text-white font-bold py-3 rounded-lg text-sm">Tout exporter — 40 PNG (ZIP)</button>
+        <div id="prog" class="hidden mt-3">
+          <div class="h-2 bg-zinc-800 rounded overflow-hidden"><div id="prog-bar" class="h-full bg-red-600" style="width:0%"></div></div>
+          <div id="prog-txt" class="text-[11px] text-zinc-400 mt-1">…</div>
+        </div>
+      </section>
+
+    </div>
+  </aside>
+
+  <!-- ======================= GRILLE DES PREVIEWS ======================= -->
+  <main class="flex-1 p-5 min-w-0">
+    <div id="grid" class="grid gap-5" style="grid-template-columns:repeat(auto-fill,minmax(320px,1fr));"></div>
+  </main>
+
+</div>
+
+<script>
+"use strict";
+
+/* ============================== ÉTAT & FALLBACKS ============================== */
+
+const DEF = {
+  heading: "Nous avons testé 5 compléments bien-être pendant 4 mois. Un seul sort clairement du lot.",
+  sub: "60 femmes. Mêmes conditions. Aucun régime extrême. Les résultats du n°1 nous ont surpris.",
+  cta: "Découvrez lequel est arrivé n°1",
+  source: "LINFOSANTE.COM"
+};
+
+const state = { image:null, heading:"", sub:"", cta:"", source:"", accent:"#d90429", highlight:"#ffe600", format:"1:1" };
+
+/* ============================== HELPERS ============================== */
+
+const $ = s => document.querySelector(s);
+
+/* Échappement (XSS + validité XML après sérialisation) */
+const esc = t => String(t)
+  .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+  .replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+
+const T = (t,n) => t.length>n ? t.slice(0,n-1).trimEnd()+"…" : t;
+
+/* Réduction de taille de police selon la longueur du heading (calculée sur le texte BRUT) */
+const kOf = t => { const L=t.length; return L<=70?1:(L<=105?0.85:(L<=145?0.74:0.62)); };
+const R = (v,k) => Math.round(v*k);
+
+/* Polices système uniquement (fidélité export + esthétique advertorial) */
+const A  = "Arial,'Helvetica Neue',Helvetica,sans-serif";
+const AB = "'Arial Black','Arial Bold',Arial,sans-serif";
+const SE = "Georgia,'Times New Roman',serif";
+const MO = "'Courier New',Courier,monospace";
+const HA = "'Segoe Print','Bradley Hand','Comic Sans MS',cursive";
+
+const FILL  = "position:absolute;top:0;left:0;right:0;bottom:0;";
+const CLONE = "-webkit-box-decoration-break:clone;box-decoration-break:clone;";
+const mk = (t,bg,fg,pad) => `<span style="background:${bg};color:${fg};padding:${pad||"0.05em 0.22em"};${CLONE}">${t}</span>`;
+
+/* Dégradés fallback quand aucune image n'est fournie */
+const GR_DARK  = "linear-gradient(135deg,#20222c 0%,#3a3d4e 55%,#181a22 100%)";
+const GR_WARM  = "linear-gradient(135deg,#e7c37b 0%,#c9764f 60%,#8f3b2e 100%)";
+const GR_COOL  = "linear-gradient(135deg,#0f2740 0%,#1c4d6b 55%,#0b1a2a 100%)";
+const GR_SOFT  = "linear-gradient(135deg,#e8e2d5 0%,#cfc6b3 100%)";
+const GR_GREEN = "linear-gradient(135deg,#43604a 0%,#243d2c 100%)";
+
+/* Racine de template : dimensions exactes + box-sizing/line-height explicites
+   pour que preview (Tailwind preflight) et export (UA defaults) soient identiques. */
+const root  = (f,x) => `width:${f.w}px;height:${f.h}px;box-sizing:border-box;position:relative;overflow:hidden;line-height:1.3;font-family:${A};${x||""}`;
+const cover = (s,fb) => s.img
+  ? `background-image:url('${s.img}');background-size:cover;background-position:center;`
+  : `background:${fb};`;
+
+/* Surligne la fin de phrase (env. 45 % des mots) */
+function tailHl(txt, wrap, ratio){
+  ratio = ratio || 0.45;
+  const w = txt.split(" ");
+  if (w.length < 4) return wrap(txt);
+  const cut = Math.max(1, Math.round(w.length*(1-ratio)));
+  return w.slice(0,cut).join(" ") + " " + wrap(w.slice(cut).join(" "));
+}
+
+/* Alterne blanc / chip accent / chip surlignage par groupes de mots (layout 02) */
+function chunkMix(txt,s){
+  const w = txt.split(" ");
+  const st = [
+    t=>`<span style="color:#fff;">${t}</span>`,
+    t=>mk(t,s.ac,"#fff"),
+    t=>mk(t,s.hi,"#111")
+  ];
+  const out=[]; let i=0,c=0;
+  while(i<w.length){
+    const n = Math.min(w.length-i, c%2===0?4:3);
+    out.push(st[c%3](w.slice(i,i+n).join(" ")));
+    i+=n; c++;
+  }
+  return out.join(" ");
+}
+
+/* Bandes noires empilées mot-à-mot (layout 04) */
+function stripChips(txt){
+  const w = txt.split(" ");
+  const out=[];
+  for(let i=0;i<w.length;i+=3) out.push(mk(w.slice(i,i+3).join(" "),"#0c0c10","#fff","0.12em 0.3em"));
+  return out.join(" ");
+}
+
+/* État résolu : valeurs brutes (mesures) + échappées (injection) */
+function S(){
+  const heading = state.heading.trim() || DEF.heading;
+  const sub     = state.sub.trim()     || DEF.sub;
+  const cta     = state.cta.trim()     || DEF.cta;
+  const source  = (state.source.trim() || DEF.source).toUpperCase();
+  return {
+    img:s0(state.image), ac:state.accent, hi:state.highlight,
+    rawH:heading, rawSb:sub,
+    h:esc(heading), sb:esc(sub), ct:esc(cta), src:esc(source)
+  };
+}
+function s0(v){ return v || null; }
+
+const fmt = () => state.format==="1:1" ? {w:1080,h:1080,r:"1:1"} : {w:1080,h:1920,r:"9:16"};
+
+/* ============================== LES 20 LAYOUTS ============================== */
+/* Chaque render(s,f) retourne UNE racine <div> dimensionnée f.w×f.h,
+   styles 100 % inline, uniquement des <div>/<span>. */
+
+const LAYOUTS = [
+
+/* 01 — Photo + bandeau édito : serif italique, phrase « n°1 » accent, CTA surligné */
+{ id:"photo-bandeau", name:"Photo + bandeau édito", render(s,f){
+  const k=kOf(s.rawH), tall=f.h>1400;
+  return `<div style="${root(f)}background:#101014;display:flex;flex-direction:column;">
+    <div style="flex:1 1 auto;${cover(s,GR_WARM)}position:relative;">
+      <div style="position:absolute;top:28px;left:32px;background:rgba(10,10,14,.72);color:#fff;font-size:22px;letter-spacing:3px;font-weight:bold;padding:10px 18px;">${s.src}</div>
+    </div>
+    <div style="flex:0 0 auto;background:#15151b;padding:${tall?56:44}px 54px ${tall?60:48}px;">
+      <div style="font-family:${SE};font-style:italic;font-weight:bold;color:#f4f2ec;font-size:${R(46,k)}px;line-height:1.28;">${s.h}</div>
+      <div style="font-family:${SE};font-style:italic;font-weight:bold;color:${s.ac};font-size:${R(40,k)}px;margin-top:14px;">Celui-ci est actuellement n°1.</div>
+      <div style="color:#a8a8b4;font-size:23px;line-height:1.45;margin-top:18px;">${s.sb}</div>
+      <div style="margin-top:26px;"><span style="display:inline-block;background:${s.hi};color:#111;font-family:${AB};font-size:26px;text-transform:uppercase;padding:14px 22px;letter-spacing:.5px;">${s.ct}</span></div>
+    </div>
+  </div>`;
+}},
+
+/* 02 — Bloc sombre : uppercase Arial Black, segments alternés accent / surlignage */
+{ id:"bloc-sombre", name:"Bloc sombre surligné", render(s,f){
+  const k=kOf(s.rawH);
+  return `<div style="${root(f)}${cover(s,GR_COOL)}">
+    <div style="${FILL}background:rgba(8,9,16,.74);"></div>
+    <div style="${FILL}box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;padding:70px 64px;text-align:center;">
+      <div style="color:#c9cbe0;font-size:24px;letter-spacing:6px;font-weight:bold;margin-bottom:34px;">${s.src}</div>
+      <div style="font-family:${AB};text-transform:uppercase;font-size:${R(58,k)}px;line-height:1.6;">${chunkMix(s.h,s)}</div>
+      <div style="color:#d8d9e6;font-size:26px;line-height:1.5;margin-top:36px;">${s.sb}</div>
+      <div style="color:#fff;font-family:${AB};font-size:27px;text-transform:uppercase;margin-top:40px;">${s.ct} <span style="color:${s.hi};">→</span></div>
+    </div>
+  </div>`;
+}},
+
+/* 03 — Carte article crème posée sur la photo, titre marqué au surligneur */
+{ id:"carte-article", name:"Carte article", render(s,f){
+  const k=kOf(s.rawH), tall=f.h>1400;
+  return `<div style="${root(f)}${cover(s,GR_GREEN)}display:flex;align-items:center;justify-content:center;">
+    <div style="width:${tall?"84%":"78%"};box-sizing:border-box;background:#fbf5e6;padding:54px 50px;box-shadow:0 24px 60px rgba(0,0,0,.45);">
+      <div style="display:flex;justify-content:space-between;color:#8a8574;font-size:20px;letter-spacing:2px;font-weight:bold;margin-bottom:26px;"><span>${s.src}</span><span>RAPPORT</span></div>
+      <div style="font-weight:bold;color:#151515;font-size:${R(48,k)}px;line-height:1.5;">${tailHl(s.h,t=>mk(t,s.hi,"#111"))}</div>
+      <div style="font-family:${SE};color:#3c3a33;font-size:26px;line-height:1.55;margin-top:26px;">${s.sb}</div>
+      <div style="margin-top:30px;font-weight:bold;font-size:26px;color:#151515;">${s.ct} <span style="color:${s.ac};">→</span></div>
+    </div>
+  </div>`;
+}},
+
+/* 04 — « Nouveau rapport » : label accent + heading en bandes noires empilées */
+{ id:"nouveau-rapport", name:"Nouveau rapport", render(s,f){
+  const k=kOf(s.rawH);
+  return `<div style="${root(f)}${cover(s,GR_DARK)}">
+    <div style="${FILL}background:linear-gradient(180deg,rgba(0,0,0,.12) 0%,rgba(0,0,0,.55) 55%,rgba(0,0,0,.85) 100%);"></div>
+    <div style="position:absolute;top:26px;left:30px;color:rgba(255,255,255,.85);font-size:20px;letter-spacing:3px;font-weight:bold;">${s.src}</div>
+    <div style="position:absolute;left:0;right:0;bottom:0;box-sizing:border-box;padding:56px;">
+      <div style="margin-bottom:22px;"><span style="display:inline-block;background:${s.ac};color:#fff;font-family:${AB};font-size:30px;text-transform:uppercase;letter-spacing:1px;padding:10px 20px;">Nouveau rapport :</span></div>
+      <div style="font-family:${AB};text-transform:uppercase;color:#fff;font-size:${R(50,k)}px;line-height:1.62;">${stripChips(s.h)}</div>
+      <div style="margin-top:24px;"><span style="display:inline-block;background:${s.hi};color:#111;font-weight:bold;font-size:28px;padding:10px 18px;">( Et révèle enfin le n°1 )</span></div>
+      <div style="margin-top:26px;color:#e7e7ee;font-weight:bold;font-size:25px;text-decoration:underline;">${s.ct}</div>
+    </div>
+  </div>`;
+}},
+
+/* 05 — Classement Top 5 : gagnant encadré accent, concurrents anonymisés (barres) */
+{ id:"classement", name:"Classement Top 5", render(s,f){
+  const k=kOf(s.rawH);
+  const thumb = s.img ? `<div style="width:110px;height:110px;flex:0 0 auto;${cover(s,"")}border:3px solid #111;"></div>` : "";
+  const others = [["2","8,1",62],["3","7,4",55],["4","6,8",58],["5","6,1",47]].map(o=>`
+      <div style="display:flex;align-items:center;background:#fff;opacity:.72;padding:16px 22px;margin-top:14px;">
+        <div style="width:52px;height:52px;flex:0 0 auto;background:#20232b;color:#fff;font-family:${AB};font-size:26px;display:flex;align-items:center;justify-content:center;">${o[0]}</div>
+        <div style="flex:1 1 auto;padding:0 22px;"><div style="height:22px;width:${o[2]}%;background:#c6c9d2;border-radius:4px;"></div></div>
+        <div style="color:#6b7079;font-weight:bold;font-size:24px;">${o[1]}/10</div>
+      </div>`).join("");
+  return `<div style="${root(f)}background:#eef0f3;padding:56px;display:flex;flex-direction:column;">
+    <div style="color:#6b7079;font-size:20px;letter-spacing:3px;font-weight:bold;">${s.src} · CLASSEMENT INDÉPENDANT</div>
+    <div style="font-family:${AB};text-transform:uppercase;color:#101014;font-size:${R(40,k)}px;line-height:1.25;margin-top:16px;">${s.h}</div>
+    <div style="flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;margin-top:24px;">
+      <div style="display:flex;align-items:center;background:#fff;border:4px solid ${s.ac};box-sizing:border-box;padding:22px;">
+        <div style="width:64px;height:64px;flex:0 0 auto;background:${s.ac};color:#fff;font-family:${AB};font-size:34px;display:flex;align-items:center;justify-content:center;">1</div>
+        <div style="flex:1 1 auto;padding:0 22px;">
+          <div style="font-family:${AB};font-size:30px;color:#111;">Produit n°1 ${mk("GAGNANT ✓",s.hi,"#111","0.1em 0.35em")}</div>
+          <div style="color:#4c4f57;font-size:22px;margin-top:8px;">Note 9,6/10 — ${T(s.sb,60)}</div>
+        </div>${thumb}
+      </div>${others}
+    </div>
+    <div style="background:#101014;color:#fff;text-align:center;font-family:${AB};text-transform:uppercase;font-size:26px;padding:20px;margin-top:26px;">${s.ct}</div>
+  </div>`;
+}},
+
+/* 06 — Post Facebook : carte blanche, post texte sur fond noir, compteurs, commentaire épinglé */
+{ id:"post-facebook", name:"Post Facebook", render(s,f){
+  const k=kOf(s.rawH), tall=f.h>1400;
+  const inner = s.img
+    ? `<div style="height:${tall?820:480}px;${cover(s,"")}position:relative;"><div style="${FILL}background:rgba(6,8,12,.45);"></div><div style="${FILL}box-sizing:border-box;display:flex;align-items:center;justify-content:center;padding:48px;text-align:center;color:#fff;font-family:${AB};font-size:${R(40,k)}px;line-height:1.35;">${s.h}</div></div>`
+    : `<div style="height:${tall?820:480}px;background:#000;box-sizing:border-box;display:flex;align-items:center;justify-content:center;padding:52px;text-align:center;color:#fff;font-family:${AB};font-size:${R(42,k)}px;line-height:1.35;">${s.h}</div>`;
+  return `<div style="${root(f)}background:#dfe3ea;display:flex;align-items:center;justify-content:center;">
+    <div style="width:88%;background:#fff;border:1px solid #cdd2da;border-radius:12px;overflow:hidden;">
+      <div style="display:flex;align-items:center;padding:20px 22px;">
+        <div style="width:58px;height:58px;flex:0 0 auto;border-radius:50%;background:linear-gradient(135deg,${s.ac},#5c0f22);color:#fff;display:flex;align-items:center;justify-content:center;font-family:${AB};font-size:26px;">S</div>
+        <div style="flex:1 1 auto;padding-left:16px;"><div style="font-weight:bold;color:#0f1216;font-size:26px;">Samantha H.</div><div style="color:#7a828d;font-size:20px;">2 j · 🌐</div></div>
+        <div style="color:#8b929c;font-size:30px;">··· <span style="padding-left:14px;">✕</span></div>
+      </div>
+      <div style="padding:0 22px 18px;color:#20242b;font-size:24px;line-height:1.4;">${T(s.sb,120)}</div>
+      ${inner}
+      <div style="display:flex;justify-content:space-between;color:#6f7680;font-size:21px;padding:16px 22px;border-bottom:1px solid #e6e9ee;"><span>👍❤️ 40,2 K</span><span>87 commentaires · 2,4 K partages</span></div>
+      <div style="display:flex;text-align:center;color:#5f6772;font-weight:bold;font-size:23px;padding:14px 0;border-bottom:1px solid #e6e9ee;"><div style="flex:1;">👍 J’aime</div><div style="flex:1;">💬 Commenter</div><div style="flex:1;">↗ Partager</div></div>
+      <div style="display:flex;align-items:flex-start;padding:14px 22px 20px;background:#f7f8fa;">
+        <div style="width:44px;height:44px;flex:0 0 auto;border-radius:50%;background:#3a3f47;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:20px;">K</div>
+        <div style="background:#e9ebef;border-radius:18px;padding:12px 18px;margin-left:12px;color:#1c1f26;font-size:22px;line-height:1.35;"><span style="font-weight:bold;">Karine</span> ${T(s.ct,70)} 👆</div>
+      </div>
+    </div>
+  </div>`;
+}},
+
+/* 07 — Citation presse : photo + bandeau sombre, gros guillemet accent, mots-clés surlignés */
+{ id:"citation", name:"Citation presse", render(s,f){
+  const k=kOf(s.rawH);
+  return `<div style="${root(f)}background:#0d0d12;display:flex;flex-direction:column;">
+    <div style="flex:1 1 auto;${cover(s,GR_WARM)}position:relative;">
+      <div style="position:absolute;top:26px;right:30px;background:rgba(8,8,12,.7);color:#fff;font-weight:bold;font-size:20px;letter-spacing:2px;padding:10px 16px;">${s.src}</div>
+    </div>
+    <div style="flex:0 0 auto;background:#0d0d12;padding:34px 54px 54px;">
+      <div style="color:${s.ac};font-family:${SE};font-weight:bold;font-size:120px;line-height:.55;">“</div>
+      <div style="font-family:${AB};text-transform:uppercase;color:#fff;font-size:${R(42,k)}px;line-height:1.4;margin-top:4px;">${tailHl(s.h,t=>`<span style="color:${s.hi};">${t}</span>`)}</div>
+      <div style="color:#9fa0ad;font-size:22px;line-height:1.45;margin-top:16px;">${s.sb}</div>
+      <div style="margin-top:24px;"><span style="display:inline-block;color:#fff;font-weight:bold;font-size:26px;border-bottom:6px solid ${s.hi};padding-bottom:8px;">${s.ct}</span></div>
+    </div>
+  </div>`;
+}},
+
+/* 08 — Une de magazine : masthead filets, mot géant « ENQUÊTE », titre serif, exergue */
+{ id:"couverture", name:"Une de magazine", render(s,f){
+  const k=kOf(s.rawH), tall=f.h>1400;
+  return `<div style="${root(f)}${cover(s,"linear-gradient(160deg,#2a0d12 0%,#12060a 70%)")}">
+    <div style="${FILL}background:linear-gradient(180deg,rgba(14,5,8,.55),rgba(14,5,8,.88));"></div>
+    <div style="${FILL}box-sizing:border-box;display:flex;flex-direction:column;padding:60px 64px;">
+      <div style="text-align:center;border-top:2px solid rgba(255,255,255,.5);border-bottom:2px solid rgba(255,255,255,.5);padding:14px 0;color:#f1e8e8;font-size:24px;letter-spacing:8px;font-weight:bold;">${s.src}</div>
+      <div style="flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;">
+        <div style="font-family:${AB};color:${s.ac};font-size:${tall?190:150}px;line-height:.95;letter-spacing:-4px;text-transform:uppercase;">Enquête</div>
+        <div style="font-family:${SE};font-weight:bold;color:#fff;font-size:${R(46,k)}px;line-height:1.3;margin-top:26px;">${s.h}</div>
+        <div style="font-family:${SE};font-style:italic;color:#e4d4d6;font-size:27px;line-height:1.5;margin-top:24px;">« ${s.sb} »</div>
+      </div>
+      <div style="color:#fff;font-weight:bold;font-size:26px;">${s.ct} <span style="color:${s.hi};">→</span><span style="float:right;color:#c9b7ba;font-size:22px;font-weight:normal;">3 min de lecture</span></div>
+    </div>
+  </div>`;
+}},
+
+/* 09 — Carte sponsorisée « native » : header marque, aperçu, pied de carte En savoir plus */
+{ id:"carte-native", name:"Carte sponsorisée", render(s,f){
+  const k=kOf(s.rawH), tall=f.h>1400;
+  const b=(s.src.split(".")[0]||"SANTE");
+  const pretty=b.charAt(0)+b.slice(1).toLowerCase();
+  const imgblock=`<div style="height:${tall?760:420}px;border:1px solid #e3e5e9;box-sizing:border-box;${cover(s,GR_SOFT)}position:relative;">${s.img?"":`<div style="${FILL}display:flex;align-items:center;justify-content:center;color:#8b8b83;font-size:24px;letter-spacing:6px;font-weight:bold;">APERÇU DU RAPPORT</div>`}</div>`;
+  return `<div style="${root(f)}background:#fff;padding:50px 56px;display:flex;flex-direction:column;">
+    <div style="display:flex;align-items:center;">
+      <div style="width:52px;height:52px;flex:0 0 auto;background:#101014;color:#fff;display:flex;align-items:center;justify-content:center;font-family:${AB};font-size:26px;">${s.src.charAt(0)}</div>
+      <div style="padding-left:16px;"><div style="font-weight:bold;font-size:27px;color:#101014;">${pretty}</div><div style="color:#8a919c;font-size:21px;">Sponsorisé · ℹ</div></div>
+    </div>
+    <div style="font-size:${R(44,k)}px;font-weight:bold;color:#0f1216;line-height:1.25;margin-top:26px;">${s.h}</div>
+    <div style="color:#4a505a;font-size:25px;line-height:1.45;margin-top:16px;">${T(s.sb,140)}</div>
+    <div style="margin-top:26px;">${imgblock}</div>
+    <div style="display:flex;align-items:center;justify-content:space-between;background:#f1f3f6;box-sizing:border-box;padding:20px 22px;margin-top:auto;">
+      <div style="min-width:0;padding-right:20px;"><div style="color:#8a919c;font-size:19px;letter-spacing:1px;">${s.src}</div><div style="font-weight:bold;color:#101014;font-size:25px;">${T(s.ct,52)}</div></div>
+      <div style="flex:0 0 auto;border:2px solid #c9ced6;border-radius:8px;color:#20242b;font-weight:bold;font-size:23px;padding:14px 22px;">En savoir plus</div>
+    </div>
+  </div>`;
+}},
+
+/* 10 — Conversation iMessage : bulles + carte de lien partagée */
+{ id:"imessage", name:"Conversation iMessage", render(s,f){
+  const k=kOf(s.rawH);
+  const card=`<div style="background:#fff;border:1px solid #dcdce1;border-radius:18px;overflow:hidden;"><div style="height:190px;${cover(s,GR_COOL)}"></div><div style="padding:16px 18px;"><div style="font-weight:bold;color:#111;font-size:24px;line-height:1.3;">${T(s.ct,60)}</div><div style="color:#8e8e93;font-size:20px;margin-top:6px;">${s.src.toLowerCase()}</div></div></div>`;
+  return `<div style="${root(f)}background:#f6f6f8;display:flex;flex-direction:column;padding:56px 48px;">
+    <div style="text-align:center;color:#8e8e93;font-size:22px;font-weight:bold;">iMessage</div>
+    <div style="text-align:center;color:#8e8e93;font-size:20px;margin-top:6px;">Aujourd’hui 09:41</div>
+    <div style="flex:1 1 auto;display:flex;flex-direction:column;justify-content:flex-end;">
+      <div style="max-width:82%;align-self:flex-start;background:#e9e9eb;color:#101014;border-radius:24px;padding:18px 24px;font-size:29px;line-height:1.35;">T’as vu ce comparatif ? 👀</div>
+      <div style="max-width:86%;align-self:flex-start;background:#e9e9eb;color:#101014;border-radius:24px;padding:18px 24px;font-size:${R(29,k)}px;line-height:1.35;margin-top:14px;">${s.h}</div>
+      <div style="width:78%;align-self:flex-start;margin-top:14px;">${card}</div>
+      <div style="max-width:78%;align-self:flex-end;background:#0a84ff;color:#fff;border-radius:24px;padding:18px 24px;font-size:29px;line-height:1.35;margin-top:16px;">Sérieux ?? Envoie 🙏</div>
+      <div style="max-width:78%;align-self:flex-start;background:#e9e9eb;color:#101014;border-radius:24px;padding:18px 24px;font-size:27px;line-height:1.35;margin-top:14px;">${T(s.sb,90)}</div>
+      <div style="text-align:right;color:#8e8e93;font-size:19px;margin-top:10px;">Lu à 09:44</div>
+    </div>
+  </div>`;
+}},
+
+/* 11 — Lockscreen : heure géante + double notification (source + rappel CTA) */
+{ id:"notification", name:"Notification lockscreen", render(s,f){
+  const tall=f.h>1400;
+  return `<div style="${root(f)}${cover(s,GR_COOL)}">
+    <div style="${FILL}background:rgba(6,10,26,.45);"></div>
+    <div style="${FILL}box-sizing:border-box;display:flex;flex-direction:column;align-items:center;padding:${tall?150:80}px 60px;">
+      <div style="color:#fff;font-family:'Helvetica Neue',${A};font-weight:200;font-size:${tall?150:120}px;line-height:1;letter-spacing:2px;">09:41</div>
+      <div style="color:rgba(255,255,255,.92);font-size:28px;margin-top:10px;">mardi 7 juillet</div>
+      <div style="width:100%;margin-top:${tall?70:46}px;">
+        <div style="background:rgba(250,250,252,.95);border-radius:26px;box-sizing:border-box;padding:22px 24px;display:flex;">
+          <div style="width:62px;height:62px;flex:0 0 auto;border-radius:14px;background:${s.ac};color:#fff;display:flex;align-items:center;justify-content:center;font-family:${AB};font-size:30px;">${s.src.charAt(0)}</div>
+          <div style="flex:1 1 auto;min-width:0;padding-left:18px;">
+            <div style="display:flex;justify-content:space-between;color:#8a8a90;font-size:19px;"><span style="letter-spacing:1px;font-weight:bold;">${s.src}</span><span>il y a 3 min</span></div>
+            <div style="color:#101014;font-weight:bold;font-size:26px;line-height:1.25;margin-top:6px;">${T(s.h,96)}</div>
+            <div style="color:#3c3c43;font-size:24px;line-height:1.3;margin-top:6px;">${T(s.sb,110)}</div>
+          </div>
+        </div>
+        <div style="background:rgba(248,248,250,.9);border-radius:24px;box-sizing:border-box;padding:20px 24px;margin-top:16px;display:flex;">
+          <div style="width:56px;height:56px;flex:0 0 auto;border-radius:14px;background:#101014;color:${s.hi};display:flex;align-items:center;justify-content:center;font-family:${AB};font-size:28px;">!</div>
+          <div style="flex:1 1 auto;min-width:0;padding-left:18px;">
+            <div style="display:flex;justify-content:space-between;color:#8a8a90;font-size:19px;"><span style="letter-spacing:1px;font-weight:bold;">RAPPEL</span><span>maintenant</span></div>
+            <div style="color:#101014;font-weight:bold;font-size:25px;line-height:1.3;margin-top:6px;">${T(s.ct,80)}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}},
+
+/* 12 — Alerte info : chyron TV (badge accent + heure), bande blanche, ticker */
+{ id:"alerte-info", name:"Alerte info", render(s,f){
+  const k=kOf(s.rawH);
+  return `<div style="${root(f)}background:#0e0f16;display:flex;flex-direction:column;">
+    <div style="flex:1 1 auto;${cover(s,GR_DARK)}position:relative;">
+      <div style="position:absolute;top:26px;right:30px;background:rgba(8,8,12,.7);color:#fff;font-weight:bold;font-size:20px;letter-spacing:2px;padding:10px 16px;">${s.src}</div>
+    </div>
+    <div style="flex:0 0 auto;">
+      <div style="display:flex;align-items:stretch;">
+        <div style="background:${s.ac};color:#fff;font-family:${AB};font-size:30px;text-transform:uppercase;padding:14px 24px;">Alerte info</div>
+        <div style="background:#fff;color:#101014;font-family:${AB};font-size:30px;padding:14px 24px;">14:32</div>
+        <div style="flex:1 1 auto;background:${s.hi};"></div>
+      </div>
+      <div style="background:#fff;padding:26px 40px 30px;">
+        <div style="font-family:${AB};text-transform:uppercase;color:#0d0e14;font-size:${R(40,k)}px;line-height:1.22;">${s.h}</div>
+      </div>
+      <div style="background:#101018;display:flex;align-items:center;padding:14px 24px;">
+        <span style="flex:0 0 auto;background:${s.hi};color:#111;font-weight:bold;font-size:20px;padding:6px 12px;">DERNIÈRE MINUTE</span>
+        <span style="color:#c9cbdb;font-size:21px;text-transform:uppercase;letter-spacing:1px;padding-left:18px;white-space:nowrap;overflow:hidden;">${s.sb} • ${s.ct}</span>
+      </div>
+    </div>
+  </div>`;
+}},
+
+/* 13 — Post-it manuscrit : note couleur surlignage, scotch, souligné accent */
+{ id:"post-it", name:"Post-it manuscrit", render(s,f){
+  const k=kOf(s.rawH), tall=f.h>1400;
+  return `<div style="${root(f)}background:linear-gradient(160deg,#d9d3c6 0%,#b7b0a1 100%);display:flex;align-items:center;justify-content:center;">
+    <div style="position:relative;width:${tall?"80%":"72%"};">
+      <div style="background:${s.hi};box-sizing:border-box;padding:64px 52px 56px;transform:rotate(-2deg);box-shadow:0 26px 50px rgba(40,35,20,.4);">
+        <div style="font-family:${HA};color:#20202a;font-size:${R(40,k)}px;line-height:1.5;">${tailHl(s.h,t=>`<span style="border-bottom:6px solid ${s.ac};">${t}</span>`)}</div>
+        <div style="font-family:${HA};color:${s.ac};font-weight:bold;font-size:32px;margin-top:34px;">→ ${s.ct}</div>
+      </div>
+      <div style="position:absolute;top:-16px;left:70px;width:130px;height:36px;background:rgba(255,255,255,.55);transform:rotate(-6deg);"></div>
+      <div style="position:absolute;top:-14px;right:60px;width:120px;height:34px;background:rgba(255,255,255,.5);transform:rotate(5deg);"></div>
+      <div style="position:absolute;right:-24px;bottom:-56px;background:#fff;padding:18px 22px;transform:rotate(3deg);box-shadow:0 14px 30px rgba(40,35,20,.35);font-family:${HA};color:#3a3a40;font-size:22px;">source : ${s.src.toLowerCase()}</div>
+    </div>
+  </div>`;
+}},
+
+/* 14 — Tableau comparatif : « Le n°1 » vs « Les 4 autres », ✓ / ✗ */
+{ id:"comparatif", name:"Tableau comparatif", render(s,f){
+  const k=kOf(s.rawH);
+  const rows=["Résultats constatés","Bonne tolérance","Composition claire","Prix justifié"].map(l=>`
+      <div style="display:flex;align-items:stretch;border-bottom:2px solid #e6e8ec;">
+        <div style="flex:1.4;font-weight:bold;color:#181b22;font-size:27px;padding:22px 0;">${l}</div>
+        <div style="flex:1;text-align:center;font-size:34px;color:#12a150;background:${s.hi}26;padding:18px 0;">✓</div>
+        <div style="flex:1;text-align:center;font-size:34px;color:#c04343;padding:18px 0;">✗</div>
+      </div>`).join("");
+  return `<div style="${root(f)}background:#fff;padding:56px;display:flex;flex-direction:column;">
+    <div style="color:#79808b;font-size:20px;letter-spacing:3px;font-weight:bold;">${s.src} · COMPARATIF 4 MOIS</div>
+    <div style="font-family:${AB};text-transform:uppercase;font-size:${R(38,k)}px;color:#0f1116;line-height:1.25;margin-top:14px;">${s.h}</div>
+    <div style="flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;">
+      <div style="display:flex;margin-top:30px;">
+        <div style="flex:1.4;"></div>
+        <div style="flex:1;text-align:center;background:${s.ac};color:#fff;font-family:${AB};font-size:25px;padding:16px 0;">LE N°1</div>
+        <div style="flex:1;text-align:center;background:#e8eaee;color:#4a4f58;font-family:${AB};font-size:25px;padding:16px 0;">LES 4 AUTRES</div>
+      </div>
+      ${rows}
+      <div style="color:#79808b;font-size:21px;line-height:1.45;margin-top:22px;">${T(s.sb,120)}</div>
+    </div>
+    <div style="background:#101014;color:#fff;text-align:center;font-family:${AB};text-transform:uppercase;font-size:26px;padding:20px;">${s.ct}</div>
+  </div>`;
+}},
+
+/* 15 — Post X : compte certifié fictif, média ou carte de lien, métriques */
+{ id:"post-x", name:"Post X (Twitter)", render(s,f){
+  const k=kOf(s.rawH), tall=f.h>1400;
+  const handle="@"+(s.src.split(".")[0]||"sante").toLowerCase();
+  const media = s.img
+    ? `<div style="height:${tall?700:420}px;border-radius:24px;border:1px solid #e3e8ee;box-sizing:border-box;${cover(s,"")}margin-top:22px;"></div>`
+    : `<div style="border:1px solid #e3e8ee;border-radius:20px;overflow:hidden;margin-top:22px;"><div style="height:150px;${cover(s,GR_WARM)}"></div><div style="padding:16px 20px;"><div style="color:#67707b;font-size:20px;">${s.src.toLowerCase()}</div><div style="font-weight:bold;color:#0f1419;font-size:24px;line-height:1.3;">${T(s.ct,70)}</div></div></div>`;
+  return `<div style="${root(f)}background:#fff;display:flex;align-items:center;">
+    <div style="width:100%;box-sizing:border-box;padding:60px 64px;">
+      <div style="display:flex;align-items:center;">
+        <div style="width:66px;height:66px;flex:0 0 auto;border-radius:50%;background:#1a1d24;color:#fff;display:flex;align-items:center;justify-content:center;font-family:${AB};font-size:28px;">${s.src.charAt(0)}</div>
+        <div style="padding-left:16px;flex:1 1 auto;">
+          <div style="font-weight:bold;color:#0f1419;font-size:28px;">Le Comparateur Santé <span style="display:inline-block;width:26px;height:26px;border-radius:50%;background:#1d9bf0;color:#fff;font-size:17px;text-align:center;line-height:26px;">✓</span></div>
+          <div style="color:#67707b;font-size:23px;">${handle} · 2 j</div>
+        </div>
+        <div style="color:#67707b;font-size:30px;">···</div>
+      </div>
+      <div style="color:#0f1419;font-size:${R(33,k)}px;line-height:1.4;margin-top:22px;">${s.h} 👇</div>
+      ${media}
+      <div style="display:flex;color:#67707b;font-size:23px;margin-top:22px;"><span style="padding-right:44px;">💬 214</span><span style="padding-right:44px;">🔁 1,2 K</span><span style="padding-right:44px;">❤️ 8,4 K</span><span>📊 412 K</span></div>
+    </div>
+  </div>`;
+}},
+
+/* 16 — Recherche web : barre + suggestions + premier résultat organique */
+{ id:"recherche", name:"Recherche web", render(s,f){
+  const tall=f.h>1400;
+  const q=T(s.h.split(" ").slice(0,5).join(" "),52);
+  const sugg=["avis","avant après","arnaque ou fiable","meilleur prix 2026"].map(g=>`
+      <div style="display:flex;align-items:center;color:#5f6368;font-size:27px;padding:18px 8px;border-bottom:1px solid #f0f1f3;"><span style="color:#9aa0a6;padding-right:18px;">🔍</span><span>${q} <span style="font-weight:bold;color:#202124;">${g}</span></span></div>`).join("");
+  const second = tall ? `
+      <div style="margin-top:40px;opacity:.55;">
+        <div style="color:#5f6368;font-size:22px;">forum-bienetre.example › discussions</div>
+        <div style="color:#1a0dab;font-size:31px;margin-top:6px;">Avis et retours d’expérience — fil de discussion</div>
+        <div style="color:#4d5156;font-size:24px;line-height:1.5;margin-top:8px;">« Quelqu’un a déjà testé ? Je vois ce comparatif partout en ce moment… »</div>
+      </div>` : "";
+  return `<div style="${root(f)}background:#fff;padding:64px 60px;display:flex;flex-direction:column;">
+    <div style="text-align:center;font-family:${AB};font-size:40px;color:#202124;letter-spacing:1px;">Recherche</div>
+    <div style="display:flex;align-items:center;border:2px solid #dfe1e5;border-radius:999px;padding:20px 30px;margin-top:30px;box-shadow:0 4px 14px rgba(32,33,36,.08);">
+      <span style="font-size:28px;color:#9aa0a6;padding-right:18px;">🔍</span>
+      <span style="font-size:30px;color:#202124;">${q}</span>
+    </div>
+    <div style="margin-top:14px;">${sugg}</div>
+    <div style="margin-top:44px;">
+      <div style="color:#5f6368;font-size:22px;">${s.src.toLowerCase()} › rapports › comparatif</div>
+      <div style="color:#1a0dab;font-size:33px;line-height:1.3;margin-top:8px;">${T(s.h,90)}</div>
+      <div style="color:#4d5156;font-size:25px;line-height:1.5;margin-top:10px;"><span style="color:#70757a;">Il y a 2 jours —</span> ${s.sb}</div>
+      <div style="color:#188038;font-weight:bold;font-size:24px;margin-top:12px;">★★★★★ 4,8 · ${T(s.ct,60)}</div>
+    </div>
+    ${second}
+    <div style="margin-top:auto;text-align:center;color:#9aa0a6;font-size:21px;">Résultat n°1 sur 2 340 000</div>
+  </div>`;
+}},
+
+/* 17 — Avant / Après : split (vertical en 1:1, empilé en 9:16), bandeau central */
+{ id:"avant-apres", name:"Avant / Après", render(s,f){
+  const k=kOf(s.rawH), tall=f.h>1400;
+  const half=(label,dark)=>`<div style="flex:1 1 50%;position:relative;${cover(s,dark?"linear-gradient(135deg,#70747c,#3f434b)":"linear-gradient(135deg,#e8b04b,#c2543f)")}">${dark?`<div style="${FILL}background:rgba(45,48,58,.55);"></div>`:""}<div style="position:absolute;top:26px;left:26px;background:${dark?"#15161c":s.ac};color:#fff;font-family:${AB};font-size:26px;letter-spacing:2px;padding:12px 20px;">${label}</div></div>`;
+  return `<div style="${root(f)}background:#0e0f14;">
+    <div style="${FILL}display:flex;flex-direction:${tall?"column":"row"};">${half("AVANT",true)}${half("APRÈS 4 MOIS",false)}</div>
+    <div style="position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);background:rgba(10,11,16,.9);box-sizing:border-box;padding:30px 48px;text-align:center;">
+      <div style="font-family:${AB};text-transform:uppercase;color:#fff;font-size:${R(36,k)}px;line-height:1.3;">${s.h}</div>
+      <div style="color:${s.hi};font-weight:bold;font-size:25px;margin-top:12px;">${s.ct} →</div>
+    </div>
+    <div style="position:absolute;bottom:20px;right:26px;color:rgba(255,255,255,.8);font-size:19px;letter-spacing:2px;font-weight:bold;">${s.src}</div>
+  </div>`;
+}},
+
+/* 18 — Avertissement conso : cadre accent épais, checklist, bandeau CTA noir */
+{ id:"avertissement", name:"Avertissement conso", render(s,f){
+  const k=kOf(s.rawH);
+  const thumb=s.img?`<div style="float:right;width:190px;height:190px;margin:0 0 18px 24px;border:6px solid #fff;box-shadow:0 10px 24px rgba(0,0,0,.25);transform:rotate(2deg);${cover(s,"")}"></div>`:"";
+  const checks=["Vérifiez la composition réelle","Méfiez-vous des avis trop parfaits","Comparez toujours avant d’acheter"].map(c=>`<div style="font-size:26px;color:#1c1d24;font-weight:bold;padding:10px 0;"><span style="color:${s.ac};padding-right:14px;">✔</span>${c}</div>`).join("");
+  return `<div style="${root(f)}background:#f7f1e3;padding:56px;display:flex;flex-direction:column;">
+    <div style="border:6px solid ${s.ac};background:#fff;flex:1 1 auto;display:flex;flex-direction:column;box-sizing:border-box;">
+      <div style="background:${s.ac};color:#fff;font-family:${AB};font-size:31px;text-transform:uppercase;letter-spacing:1px;padding:20px 30px;">⚠ Avertissement aux consommateurs</div>
+      <div style="padding:38px 44px;flex:1 1 auto;">
+        ${thumb}
+        <div style="font-family:${AB};color:#14151a;font-size:${R(38,k)}px;line-height:1.3;">${s.h}</div>
+        <div style="font-family:${SE};color:#454138;font-size:26px;line-height:1.55;margin-top:20px;">${s.sb}</div>
+        <div style="margin-top:26px;">${checks}</div>
+      </div>
+      <div style="background:#14151a;color:#fff;text-align:center;font-family:${AB};text-transform:uppercase;font-size:25px;padding:20px;">${s.ct}</div>
+    </div>
+    <div style="text-align:right;color:#8d8674;font-size:20px;letter-spacing:2px;font-weight:bold;margin-top:16px;">${s.src}</div>
+  </div>`;
+}},
+
+/* 19 — Ticket de caisse : monospace, lignes de prix, code-barres CSS */
+{ id:"ticket", name:"Ticket de caisse", render(s,f){
+  const tall=f.h>1400;
+  const line=(l,r,strong)=>`<div style="display:flex;justify-content:space-between;font-size:25px;padding:8px 0;${strong?"font-weight:bold;":""}"><span style="padding-right:20px;">${l}</span><span style="flex:0 0 auto;">${r}</span></div>`;
+  return `<div style="${root(f)}background:linear-gradient(180deg,#e6e3dc,#cfcbc1);display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:${MO};">
+    <div style="color:#7a766c;font-size:24px;letter-spacing:4px;">✂ — — — — — — — — — — — —</div>
+    <div style="width:${tall?"74%":"64%"};background:#fff;box-sizing:border-box;padding:46px 42px;margin-top:20px;box-shadow:0 24px 50px rgba(60,55,40,.35);color:#15161a;">
+      <div style="text-align:center;font-weight:bold;font-size:30px;letter-spacing:3px;">${s.src}</div>
+      <div style="text-align:center;font-size:21px;color:#5c5850;margin-top:6px;">COMPARATIF · 4 MOIS · 60 TESTEUSES</div>
+      <div style="border-top:3px dashed #a9a49a;margin:24px 0;"></div>
+      <div style="font-weight:bold;font-size:25px;line-height:1.45;text-transform:uppercase;">${s.h}</div>
+      <div style="border-top:3px dashed #a9a49a;margin:24px 0;"></div>
+      ${line("Option premium / mois","89,00 €")}
+      ${line("Option n°1 / mois","26,00 €")}
+      ${line("Efficacité constatée","n°1 ✓")}
+      <div style="border-top:3px dashed #a9a49a;margin:24px 0;"></div>
+      <div style="display:flex;justify-content:space-between;font-size:27px;font-weight:bold;"><span>ÉCONOMIE / 4 MOIS</span><span style="background:${s.hi};padding:2px 10px;">252,00 €</span></div>
+      <div style="margin:30px auto 0;width:82%;height:74px;background:repeating-linear-gradient(90deg,#15161a 0 5px,#fff 5px 8px,#15161a 8px 10px,#fff 10px 16px);"></div>
+      <div style="text-align:center;font-size:20px;color:#5c5850;margin-top:10px;">n° 04 2026 · merci</div>
+    </div>
+    <div style="margin-top:26px;font-family:${A};font-weight:bold;color:#20212a;font-size:27px;">${s.ct} →</div>
+  </div>`;
+}},
+
+/* 20 — Coupure de presse : masthead, titre marqué + annotation manuscrite, colonnes */
+{ id:"presse", name:"Coupure de presse", render(s,f){
+  const k=kOf(s.rawH), tall=f.h>1400;
+  const filler="La méthodologie complète, les critères d’évaluation et les réserves de la rédaction sont détaillés dans le rapport. Les mesures ont été relevées dans les mêmes conditions pour chaque produit, sur toute la durée du test. ";
+  const dc=esc(s.rawSb.charAt(0)), rest=esc(s.rawSb.slice(1));
+  const figure=s.img?`<div style="border:1px solid #97917f;background:#fff;box-sizing:border-box;padding:8px;margin:6px 0 14px;"><div style="height:${tall?300:200}px;${cover(s,"")}"></div><div style="font-style:italic;font-size:18px;color:#57534a;padding-top:8px;">Les 5 produits ont été testés dans les mêmes conditions.</div></div>`:"";
+  return `<div style="${root(f)}background:#f2ecdd;padding:56px 60px;font-family:${SE};color:#22201b;display:flex;flex-direction:column;">
+    <div style="text-align:center;border-bottom:4px solid #22201b;padding-bottom:14px;"><span style="font-size:46px;font-weight:bold;letter-spacing:4px;">${s.src}</span></div>
+    <div style="display:flex;justify-content:space-between;border-bottom:2px solid #22201b;padding:10px 2px;font-family:${A};font-size:19px;letter-spacing:2px;color:#57534a;"><span>ÉDITION SANTÉ</span><span>JUILLET 2026</span><span>3,20 €</span></div>
+    <div style="position:relative;margin-top:30px;">
+      <div style="font-family:${A};font-weight:bold;color:${s.ac};font-size:24px;letter-spacing:1px;">EXCLUSIF — le <span style="display:inline-block;border:4px solid ${s.ac};border-radius:50%;padding:0 14px;transform:rotate(-3deg);">n°1</span> enfin identifié</div>
+      <div style="font-weight:bold;font-size:${R(48,k)}px;line-height:1.45;margin-top:14px;">${tailHl(s.h,t=>mk(t,s.hi,"#22201b"),0.4)}</div>
+      <div style="position:absolute;right:-8px;top:-30px;transform:rotate(4deg);font-family:${HA};color:${s.ac};font-size:27px;">à lire absolument !!</div>
+    </div>
+    <div style="margin-top:26px;flex:1 1 auto;overflow:hidden;">
+      <div style="width:48%;box-sizing:border-box;display:inline-block;vertical-align:top;text-align:justify;font-size:21px;line-height:1.6;color:#3b382f;padding-right:2%;"><span style="float:left;font-size:64px;line-height:.9;font-weight:bold;color:#22201b;padding:4px 10px 0 0;">${dc}</span>${rest} ${filler}</div>
+      <div style="width:48%;display:inline-block;vertical-align:top;text-align:justify;font-size:21px;line-height:1.6;color:#3b382f;">${figure}${filler}${tall?filler:""}</div>
+    </div>
+    <div style="border-top:2px solid #22201b;padding-top:14px;font-family:${A};font-weight:bold;font-size:24px;color:#22201b;">${s.ct} <span style="color:${s.ac};">→ page 12</span></div>
+  </div>`;
+}}
+
+];
+
+/* ============================== GRILLE & PREVIEWS ============================== */
+
+const grid = $("#grid");
+LAYOUTS.forEach((L,i)=>{
+  const card=document.createElement("div");
+  card.className="rounded-lg border border-zinc-800 bg-zinc-900 overflow-hidden";
+  card.innerHTML=`
+    <div class="flex items-center justify-between px-3 py-2 border-b border-zinc-800">
+      <span class="text-[11px] font-mono uppercase tracking-wider text-zinc-400">${String(i+1).padStart(2,"0")} · ${L.name}</span>
+      <button type="button" data-one="${i}" class="text-[11px] font-bold px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200">PNG ↓</button>
+    </div>
+    <div class="pv" data-pv><div data-pvin style="position:absolute;top:0;left:0;width:1080px;transform-origin:top left;"></div></div>`;
+  grid.appendChild(card);
+});
+
+function renderAll(){
+  const s=S(), f=fmt();
+  document.querySelectorAll("[data-pvin]").forEach((el,i)=>{ el.innerHTML=LAYOUTS[i].render(s,f); });
+  rescale();
+}
+
+/* Previews : conteneur relative + rendu 1080px en absolute, scale() origin top-left */
+function rescale(){
+  const f=fmt();
+  document.querySelectorAll("[data-pv]").forEach(pv=>{
+    const w=pv.clientWidth||0;
+    const sc=w/1080;
+    pv.style.height=Math.round(f.h*sc)+"px";
+    pv.firstElementChild.style.transform=`scale(${sc})`;
+  });
+}
+
+/* ============================== EXPORT (SVG foreignObject) ============================== */
+
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function loadImg(url){ return new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=rej; i.src=url; }); }
+
+async function toPng(html,w,h){
+  const holder=document.createElement("div");
+  holder.innerHTML=html.trim();
+  const node=holder.firstElementChild;
+  /* XMLSerializer ajoute lui-même xmlns XHTML sur la racine — ne JAMAIS l'ajouter à la main
+     (attribut dupliqué = SVG invalide = export noir). */
+  const xhtml=new XMLSerializer().serializeToString(node);
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject width="100%" height="100%">${xhtml}</foreignObject></svg>`;
+  const blob=new Blob([svg],{type:"image/svg+xml;charset=utf-8"});
+  const url=URL.createObjectURL(blob);
+  try{
+    const img=await loadImg(url);
+    if(img.decode){ try{ await img.decode(); }catch(e){} }
+    const c=document.createElement("canvas"); c.width=w; c.height=h;
+    const ctx=c.getContext("2d");
+    ctx.fillStyle="#ffffff"; ctx.fillRect(0,0,w,h);
+    ctx.drawImage(img,0,0,w,h);
+    await sleep(60);              /* quirk Safari : deuxième passe après ~60 ms */
+    ctx.drawImage(img,0,0,w,h);
+    return c.toDataURL("image/png");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function dl(href,name){ const a=document.createElement("a"); a.href=href; a.download=name; document.body.appendChild(a); a.click(); a.remove(); }
+const fname=(i,L,f)=>`${String(i+1).padStart(2,"0")}-${L.id}-${f.w}x${f.h}.png`;
+
+async function exportOne(i){
+  const f=fmt();
+  const png=await toPng(LAYOUTS[i].render(S(),f),f.w,f.h);
+  dl(png,fname(i,LAYOUTS[i],f));
+}
+
+async function exportAll(){
+  const btn=$("#btn-all"); btn.disabled=true;
+  const wrap=$("#prog"); wrap.classList.remove("hidden");
+  const bar=$("#prog-bar"), txt=$("#prog-txt");
+  bar.style.width="0%"; txt.textContent="Génération 0/40…";
+  const zip=new JSZip();
+  const s=S();
+  const formats=[{w:1080,h:1080,r:"1:1"},{w:1080,h:1920,r:"9:16"}];
+  let n=0, ko=0;
+  for(let i=0;i<LAYOUTS.length;i++){
+    for(const f of formats){
+      try{
+        const png=await toPng(LAYOUTS[i].render(s,f),f.w,f.h);
+        zip.file(fname(i,LAYOUTS[i],f),png.split(",")[1],{base64:true});
+      }catch(e){ console.warn("Export KO :",LAYOUTS[i].id,f.r,e); ko++; }
+      n++;
+      bar.style.width=Math.round(n/40*100)+"%";
+      txt.textContent=`Génération ${n}/40…`;
+    }
+  }
+  txt.textContent="Compression du ZIP…";
+  const blob=await zip.generateAsync({type:"blob"});
+  const url=URL.createObjectURL(blob);
+  dl(url,"statics-advertorial.zip");
+  setTimeout(()=>URL.revokeObjectURL(url),4000);
+  txt.textContent=ko?`Terminé — ${40-ko}/40 PNG (détails en console)`:"Terminé — 40/40 PNG ✓";
+  bar.style.width="100%";
+  btn.disabled=false;
+  setTimeout(()=>{ wrap.classList.add("hidden"); },3500);
+}
+
+/* ============================== BINDINGS ============================== */
+
+let deb;
+const onEdit=()=>{ clearTimeout(deb); deb=setTimeout(renderAll,160); };
+
+[["#in-h","heading"],["#in-sb","sub"],["#in-ct","cta"],["#in-src","source"]].forEach(pair=>{
+  const el=$(pair[0]);
+  el.addEventListener("input",e=>{ state[pair[1]]=e.target.value; onEdit(); });
+});
+$("#col-a").addEventListener("input",e=>{ state.accent=e.target.value; $("#code-a").textContent=e.target.value; onEdit(); });
+$("#col-b").addEventListener("input",e=>{ state.highlight=e.target.value; $("#code-b").textContent=e.target.value; onEdit(); });
+
+document.querySelectorAll("[data-f]").forEach(b=>b.addEventListener("click",()=>{
+  state.format=b.dataset.f;
+  document.querySelectorAll("[data-f]").forEach(x=>x.classList.toggle("seg-on",x===b));
+  renderAll();
+}));
+
+/* Image : clic / drag & drop / Ctrl+V (stockée en dataURL, pas de localStorage) */
+const drop=$("#drop"), file=$("#file");
+function setImage(dataUrl){
+  state.image=dataUrl;
+  drop.style.backgroundImage=`url('${dataUrl}')`;
+  $("#drop-hint").style.display="none";
+  $("#btn-rm").classList.remove("hidden");
+  renderAll();
+}
+function clearImage(){
+  state.image=null;
+  drop.style.backgroundImage="";
+  $("#drop-hint").style.display="";
+  $("#btn-rm").classList.add("hidden");
+  renderAll();
+}
+function readFile(fl){
+  if(!fl||!fl.type||fl.type.indexOf("image/")!==0) return;
+  const r=new FileReader();
+  r.onload=()=>setImage(r.result);
+  r.readAsDataURL(fl);
+}
+drop.addEventListener("click",()=>file.click());
+file.addEventListener("change",e=>readFile(e.target.files[0]));
+["dragover","dragenter"].forEach(ev=>drop.addEventListener(ev,e=>{ e.preventDefault(); drop.classList.add("drag"); }));
+["dragleave","drop"].forEach(ev=>drop.addEventListener(ev,e=>{ e.preventDefault(); drop.classList.remove("drag"); }));
+drop.addEventListener("drop",e=>readFile(e.dataTransfer.files[0]));
+window.addEventListener("paste",e=>{
+  const items=(e.clipboardData||{}).items||[];
+  for(const it of items){
+    if(it.type&&it.type.indexOf("image/")===0){ e.preventDefault(); readFile(it.getAsFile()); break; }
+  }
+});
+$("#btn-rm").addEventListener("click",e=>{ e.stopPropagation(); clearImage(); });
+
+grid.addEventListener("click",async e=>{
+  const b=e.target.closest("[data-one]"); if(!b) return;
+  const i=+b.dataset.one, old=b.textContent;
+  b.textContent="…"; b.disabled=true;
+  try{ await exportOne(i); }
+  catch(err){ console.warn(err); alert("Export impossible sur ce navigateur (voir console)."); }
+  b.textContent=old; b.disabled=false;
+});
+
+$("#btn-all").addEventListener("click",exportAll);
+
+let rdeb;
+window.addEventListener("resize",()=>{ clearTimeout(rdeb); rdeb=setTimeout(rescale,120); });
+
+renderAll();
+
+/* Exposé pour tests automatisés — sans effet en usage normal */
+window.__test={ LAYOUTS:LAYOUTS, S:S, state:state, esc:esc };
+</script>
+</body>
+</html>
